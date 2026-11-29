@@ -59,6 +59,18 @@ if 'google-services' not in t:
 t = re.sub(r'(minSdk(?:Version)?\s*=?\s*)flutter\.minSdkVersion', r'\g<1>23', t)
 app.write_text(t)
 
+
+# 3b. Lint's release-vital check crashes on some JDK/plugin combos; the APK does not need it
+t = app.read_text()
+if 'checkReleaseBuilds' not in t:
+    kts = app.suffix == '.kts'
+    body = ('lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }\n' if kts
+            else 'lint {\n        checkReleaseBuilds false\n        abortOnError false\n    }\n')
+    t = re.sub(r'(\nandroid\s*\{\n)', lambda m: m.group(1) + '    ' + body, t, count=1)
+    if 'checkReleaseBuilds' not in t:
+        sys.exit('Could not add lint config')
+    app.write_text(t)
+
 # 4. Manifest: label + INTERNET permission
 man = root / 'app/src/main/AndroidManifest.xml'
 t = man.read_text()
