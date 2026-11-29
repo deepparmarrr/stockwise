@@ -1,0 +1,129 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- helpers ----------
+    function signedIn() { return request.auth != null; }
+    function profilePath() { return /databases/$(database)/documents/users/$(request.auth.uid); }
+    function hasProfile() { return signedIn() && exists(profilePath()); }
+    function me() { return get(profilePath()).data; }
+    function member() { return hasProfile() && me().isActive == true; }
+    function myBiz() { return me().businessId; }
+    function admin() { return member() && me().role == 'admin'; }
+
+    // Business isolation: a document is visible only to members of its business.
+    function readable() { return member() && (resource == null || resource.data.businessId == myBiz()); }
+    function adminReadable() { return admin() && (resource == null || resource.data.businessId == myBiz()); }
+    function newInMyBiz() { return request.resource.data.businessId == myBiz(); }
+    function stayInMyBiz() { return resource.data.businessId == myBiz() && request.resource.data.businessId == myBiz(); }
+
+    function num0(v) { return v is number && v >= 0; }
+    function str(v, lim) { return v is string && v.size() > 0 && v.size() <= lim; }
+
+    // ---------- businesses ----------
+    match /businesses/{bid} {
+      allow read: if member() && myBiz() == bid;
+      allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid
+                    && str(request.resource.data.name, 100);
+      allow update: if admin() && myBiz() == bid;
+      allow delete: if false;
+    }
+
+    // ---------- users ----------
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid
+                  || (member() && resource.data.businessId == myBiz()));
+      allow create: if signedIn() && request.auth.uid == uid
+                    && request.resource.data.keys().hasAll(['name', 'email', 'role', 'businessId', 'isActive', 'createdAt', 'updatedAt'])
+                    && request.resource.data.isActive == true
+                    && (
+                      (request.resource.data.role == 'admin'
+                        && get(/databases/$(database)/documents/businesses/$(request.resource.data.businessId)).data.ownerUid == request.auth.uid)
+                      ||
+                      (request.resource.data.role == 'staff'
+                        && exists(/databases/$(database)/documents/businesses/$(request.resource.data.businessId)))
+                    );
+      // users cannot change their own role / business / active flag
+      allow update: if signedIn() && (
+                      (request.auth.uid == uid
+                        && request.resource.data.role == resource.data.role
+                        && request.resource.data.businessId == resource.data.businessId
+                        && request.resource.data.isActive == resource.data.isActive)
+                      || (admin() && stayInMyBiz())
+                    );
+      allow delete: if false;
+    }
+
+    // ---------- categories & suppliers (admin write) ----------
+    match /categories/{id} {
+      allow read: if readable();
+      allow create: if admin() && newInMyBiz() && str(request.resource.data.name, 80);
+      allow update: if admin() && stayInMyBiz();
+      allow delete: if false;   // archive instead (isActive = false)
+    }
+    match /suppliers/{id} {
+      allow read: if readable();
+      allow create: if admin() && newInMyBiz() && str(request.resource.data.supplierName, 100);
+      allow update: if admin() && stayInMyBiz();
+      allow delete: if false;
+    }
+
+    // ---------- products ----------
+    // Admin: full edit. Staff: may only change currentStock/updatedAt (used by sale transactions).
+    match /products/{id} {
+      allow read: if readable();
+      allow create: if admin() && newInMyBiz()
+                    && str(request.resource.data.name, 120) && str(request.resource.data.sku, 60)
+                    && num0(request.resource.data.purchasePrice) && num0(request.resource.data.sellingPrice)
+                    && num0(request.resource.data.currentStock) && num0(request.resource.data.minimumStock);
+      allow update: if member() && stayInMyBiz()
+                    && num0(request.resource.data.currentStock)
+                    && num0(request.resource.data.purchasePrice) && num0(request.resource.data.sellingPrice)
+                    && (admin() || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['currentStock', 'updatedAt']));
+      allow delete: if false;
+    }
+
+    // ---------- purchases (financial data: admin only) ----------
+    match /purchases/{id} {
+      allow read: if adminReadable();
+      allow create: if admin() && newInMyBiz() && num0(request.resource.data.totalAmount);
+      allow update, delete: if false;
+    }
+    match /purchase_items/{id} {
+      allow read: if adminReadable();
+      allow create: if admin() && newInMyBiz() && num0(request.resource.data.quantity);
+      allow update, delete: if false;
+    }
+
+    // ---------- sales (immutable once written) ----------
+    match /sales/{id} {
+      allow read: if readable();
+      allow create: if member() && newInMyBiz() && num0(request.resource.data.totalAmount);
+      allow update, delete: if false;
+    }
+    match /sale_items/{id} {
+      allow read: if readable();
+      allow create: if member() && newInMyBiz() && num0(request.resource.data.quantity);
+      allow update, delete: if false;
+    }
+
+    // ---------- stock movements: append-only audit log ----------
+    match /stock_movements/{id} {
+      allow read: if readable();
+      allow create: if member() && newInMyBiz()
+                    && request.resource.data.userId == request.auth.uid
+                    && num0(request.resource.data.stockAfter)
+                    && (admin() || request.resource.data.type == 'sale');
+      allow update, delete: if false;
+    }
+
+    // ---------- notifications ----------
+    match /notifications/{id} {
+      allow read: if readable();
+      allow create: if member() && newInMyBiz();
+      allow update: if member() && stayInMyBiz()
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead']);
+      allow delete: if false;
+    }
+  }
+}
