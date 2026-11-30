@@ -120,7 +120,7 @@ class PosScreen extends ConsumerStatefulWidget {
 
 class _PosScreenState extends ConsumerState<PosScreen> {
   final _q = TextEditingController();
-  final Map<String, int> _cart = {};
+  final Map<String, num> _cart = {};
   String _key = DateTime.now().microsecondsSinceEpoch.toString();
   bool _busy = false;
 
@@ -128,6 +128,153 @@ class _PosScreenState extends ConsumerState<PosScreen> {
   void dispose() {
     _q.dispose();
     super.dispose();
+  }
+
+  Future<void> _editQty(M p, num currentQty, num stock) async {
+    final c = TextEditingController(text: qtyText(currentQty));
+    final res = await showDialog<num>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Quantity: ${p['name']}'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('In stock: ${qtyText(stock)} ${p['unit'] ?? ''}', style: const TextStyle(color: Colors.grey)),
+            const SizedBox(height: 10),
+            TextField(
+              controller: c,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              autofocus: true,
+              decoration: dec('Quantity'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton(
+            onPressed: () {
+              final v = double.tryParse(c.text.trim());
+              if (v != null && v >= 0) {
+                Navigator.pop(ctx, v > stock ? stock : v);
+              }
+            },
+            child: const Text('Set'),
+          ),
+        ],
+      ),
+    );
+    if (res != null) {
+      setState(() {
+        if (res <= 0) {
+          _cart.remove('${p['id']}');
+        } else {
+          _cart['${p['id']}'] = res;
+        }
+      });
+    }
+  }
+
+  void _viewCart(Map<String, M> byId, num total) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          if (_cart.isEmpty) {
+            return const Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(child: Text('Cart is empty.')),
+            );
+          }
+          return Padding(
+            padding: EdgeInsets.fromLTRB(16, 16, 16, MediaQuery.of(ctx).viewInsets.bottom + 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('Cart Items', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                    TextButton(
+                      onPressed: () {
+                        setState(_cart.clear);
+                        Navigator.pop(ctx);
+                      },
+                      child: const Text('Clear all'),
+                    ),
+                  ],
+                ),
+                const Divider(),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 280),
+                  child: ListView(
+                    shrinkWrap: true,
+                    children: [
+                      for (final e in _cart.entries)
+                        if (byId[e.key] != null)
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text('${byId[e.key]!['name']}'),
+                            subtitle: Text('${qtyText(e.value)} × ${money(n(byId[e.key]!['sellingPrice']))} = ${money(e.value * n(byId[e.key]!['sellingPrice']))}'),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  icon: const Icon(Icons.remove_circle_outline),
+                                  onPressed: () {
+                                    setState(() {
+                                      if (e.value <= 1) {
+                                        _cart.remove(e.key);
+                                      } else {
+                                        _cart[e.key] = e.value - 1;
+                                      }
+                                    });
+                                    setSheetState(() {});
+                                  },
+                                ),
+                                Text(qtyText(e.value), style: const TextStyle(fontWeight: FontWeight.w700)),
+                                IconButton(
+                                  icon: const Icon(Icons.add_circle_outline),
+                                  onPressed: e.value >= n(byId[e.key]!['currentStock'])
+                                      ? null
+                                      : () {
+                                          setState(() => _cart[e.key] = e.value + 1);
+                                          setSheetState(() {});
+                                        },
+                                ),
+                              ],
+                            ),
+                          ),
+                    ],
+                  ),
+                ),
+                const Divider(),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('Total:', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                    Text(money(total), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      _checkout();
+                    },
+                    child: const Padding(padding: EdgeInsets.all(12), child: Text('Proceed to Checkout')),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
   }
 
   Future<void> _checkout() async {
@@ -168,7 +315,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     final all = (async.value ?? <M>[]).where(isActive).toList();
     final byId = {for (final p in all) '${p['id']}': p};
     num total = 0;
-    var count = 0;
+    num count = 0;
     _cart.forEach((id, q) {
       final p = byId[id];
       if (p != null) {
@@ -181,7 +328,17 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       ..sort((a, b) => '${a['name']}'.toLowerCase().compareTo('${b['name']}'.toLowerCase()));
 
     return Scaffold(
-      appBar: AppBar(title: const Text('New sale')),
+      appBar: AppBar(
+        title: const Text('New sale'),
+        actions: [
+          if (_cart.isNotEmpty)
+            IconButton(
+              tooltip: 'View cart',
+              icon: Badge(label: Text('${_cart.length}'), child: const Icon(Icons.shopping_cart)),
+              onPressed: () => _viewCart(byId, total),
+            ),
+        ],
+      ),
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.all(12),
@@ -216,7 +373,14 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                         }
                                       }),
                                     ),
-                                    Text('$qty', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                                    InkWell(
+                                      onTap: () => _editQty(p, qty, stock),
+                                      borderRadius: BorderRadius.circular(4),
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                                        child: Text(qtyText(qty), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                                      ),
+                                    ),
                                   ],
                                   IconButton(
                                     icon: const Icon(Icons.add_circle, color: royal),
@@ -235,11 +399,13 @@ class _PosScreenState extends ConsumerState<PosScreen> {
               padding: const EdgeInsets.all(14),
               child: Row(children: [
                 Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('$count item(s)', style: const TextStyle(color: Colors.grey)),
-                    Text(money(total), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
-                    const Text('Final prices are verified by the server', style: TextStyle(fontSize: 11, color: Colors.grey)),
-                  ]),
+                  child: InkWell(
+                    onTap: _cart.isEmpty ? null : () => _viewCart(byId, total),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('${qtyText(count)} item(s) in cart • Tap to view', style: const TextStyle(color: royal, fontWeight: FontWeight.w500)),
+                      Text(money(total), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+                    ]),
+                  ),
                 ),
                 if (_cart.isNotEmpty) IconButton(tooltip: 'Clear cart', onPressed: () => setState(_cart.clear), icon: const Icon(Icons.delete_outline)),
                 FilledButton.icon(

@@ -12,6 +12,8 @@ class ProfileScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final p = ref.watch(profileProvider).value ?? <String, dynamic>{};
+    final biz = ref.watch(businessProvider).value;
+    final bizName = '${biz?['name'] ?? ''}';
     final isAdmin = p['role'] == 'admin';
     return Scaffold(
       appBar: AppBar(title: const Text('Profile')),
@@ -25,6 +27,7 @@ class ProfileScreen extends ConsumerWidget {
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Column(children: [
+              if (bizName.isNotEmpty) Kv('Business', bizName),
               Kv('Role', isAdmin ? 'Admin' : 'Staff'),
               Kv('Member since', fmtDate(p['createdAt'])),
             ]),

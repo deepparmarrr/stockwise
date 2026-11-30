@@ -17,6 +17,12 @@ final bidProvider = Provider<String?>((ref) => ref.watch(profileProvider).value?
 
 final isAdminProvider = Provider<bool>((ref) => ref.watch(profileProvider).value?['role'] == 'admin');
 
+final businessProvider = StreamProvider<M?>((ref) {
+  final bid = ref.watch(bidProvider);
+  if (bid == null) return Stream<M?>.value(null);
+  return FirebaseFirestore.instance.collection('businesses').doc(bid).snapshots().map((s) => s.data());
+});
+
 final repoProvider = Provider<Repo?>((ref) {
   final p = ref.watch(profileProvider).value;
   final u = ref.watch(authProvider).value;
@@ -28,6 +34,10 @@ final repoProvider = Provider<Repo?>((ref) {
 final colProvider = StreamProvider.family<List<M>, String>((ref, name) {
   final bid = ref.watch(bidProvider);
   if (bid == null) return Stream<List<M>>.value(<M>[]);
+  final isAdmin = ref.watch(isAdminProvider);
+  if (!isAdmin && (name == 'purchases' || name == 'purchase_items')) {
+    return Stream<List<M>>.value(<M>[]);
+  }
   return FirebaseFirestore.instance
       .collection(name)
       .where('businessId', isEqualTo: bid)

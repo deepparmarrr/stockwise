@@ -18,6 +18,7 @@ import '../features/sales/sales_screens.dart';
 import 'providers.dart';
 import 'repo.dart';
 import 'utils.dart';
+import 'widgets.dart';
 
 const _authPaths = {'/login', '/register', '/forgot'};
 
@@ -41,9 +42,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       final loc = state.matchedLocation;
       if (auth.isLoading) return loc == '/splash' ? null : '/splash';
       if (auth.value == null) return _authPaths.contains(loc) ? null : '/login';
+      if (profile.isLoading || Repo.registering.value) return loc == '/splash' ? null : '/splash';
+      if (profile.hasError) return loc == '/splash' ? null : '/splash';
       final p = profile.value;
       if (p == null) {
-        if (profile.isLoading || Repo.registering.value) return loc == '/splash' ? null : '/splash';
         return loc == '/setup' ? null : '/setup';
       }
       if (p['isActive'] == false) return loc == '/splash' ? null : '/splash';
@@ -98,7 +100,9 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final p = ref.watch(profileProvider).value;
+    final profileAsync = ref.watch(profileProvider);
+    final p = profileAsync.value;
+    final err = profileAsync.error;
     final blocked = p != null && p['isActive'] == false;
     return Scaffold(
       body: Center(
@@ -111,7 +115,22 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
             const SizedBox(height: 20),
             if (blocked)
               const Text('Your account has been deactivated.')
-            else ...[
+            else if (err != null) ...[
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.red.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  'Connection error: ${errText(err)}\nCheck your connection or Firebase Firestore configuration.',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 13),
+                ),
+              ),
+              const SizedBox(height: 16),
+              FilledButton(onPressed: () => ref.invalidate(profileProvider), child: const Text('Retry')),
+            ] else ...[
               const CircularProgressIndicator(),
               if (_slow) ...[
                 const SizedBox(height: 16),

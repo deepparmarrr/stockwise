@@ -34,6 +34,9 @@ class Repo {
         await createProfile(cred.user!, name: name, businessName: businessName, joinCode: joinCode);
       } catch (e) {
         await cred.user?.delete();
+        if (e is FirebaseException && e.code == 'permission-denied' && joinCode != null) {
+          throw AppException('Business code "$joinCode" is invalid or does not exist.');
+        }
         rethrow;
       }
     } finally {
@@ -55,16 +58,23 @@ class Repo {
       bid = b.id;
       role = 'admin';
     }
-    await db.collection('users').doc(user.uid).set({
-      'name': name,
-      'email': user.email ?? '',
-      'role': role,
-      'businessId': bid,
-      'isActive': true,
-      'createdAt': now,
-      'updatedAt': now,
-    });
-    await user.updateDisplayName(name);
+    try {
+      await db.collection('users').doc(user.uid).set({
+        'name': name.trim(),
+        'email': user.email ?? '',
+        'role': role,
+        'businessId': bid,
+        'isActive': true,
+        'createdAt': now,
+        'updatedAt': now,
+      });
+    } on FirebaseException catch (e) {
+      if (e.code == 'permission-denied' && role == 'staff') {
+        throw AppException('Business code "$bid" does not exist. Please check with your business admin.');
+      }
+      rethrow;
+    }
+    await user.updateDisplayName(name.trim());
   }
 
   Future<bool> _confirm(Future<void> f) async {
@@ -91,12 +101,19 @@ class Repo {
       _confirm(db.collection(col).doc(id).update({'isActive': active, 'updatedAt': Timestamp.now()}));
 
   Future<bool> saveProduct(String? id, M data) async {
-    final q = await db
-        .collection('products')
-        .where('businessId', isEqualTo: bid)
-        .where('sku', isEqualTo: data['sku'])
-        .get(const GetOptions(source: Source.server));
-    if (q.docs.any((d) => d.id != id)) throw AppException('SKU "${data['sku']}" already exists in your business.');
+    try {
+      final q = await db
+          .collection('products')
+          .where('businessId', isEqualTo: bid)
+          .where('sku', isEqualTo: data['sku'])
+          .get()
+          .timeout(const Duration(seconds: 5));
+      if (q.docs.any((d) => d.id != id)) throw AppException('SKU "${data['sku']}" already exists in your business.');
+    } on AppException {
+      rethrow;
+    } catch (_) {
+      // If offline or network check timed out, proceed to commit batch locally
+    }
     final batch = db.batch();
     final ref = db.collection('products').doc(id);
     final now = Timestamp.now();
@@ -175,7 +192,7 @@ class Repo {
     if (items.isEmpty) throw AppException('Add at least one product.');
     final pid = '${bid}_P$key';
     final pRef = db.collection('purchases').doc(pid);
-    final invoice = 'PUR-${key.substring(key.length - 8)}';
+    final invoice = 'PUR-${key.length >= 8 ? key.substring(key.length - 8) : key}';
     M result = {};
     await db.runTransaction<void>((tx) async {
       final existing = await tx.get(pRef);
@@ -260,7 +277,7 @@ class Repo {
     if (items.isEmpty) throw AppException('Cart is empty.');
     final sid = '${bid}_S$key';
     final sRef = db.collection('sales').doc(sid);
-    final invoice = 'INV-${key.substring(key.length - 8)}';
+    final invoice = 'INV-${key.length >= 8 ? key.substring(key.length - 8) : key}';
     M result = {};
     await db.runTransaction<void>((tx) async {
       final existing = await tx.get(sRef);

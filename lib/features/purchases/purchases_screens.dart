@@ -164,7 +164,7 @@ class _NewPurchaseScreenState extends ConsumerState<NewPurchaseScreen> {
         Expanded(
           child: ListView(padding: const EdgeInsets.all(16), children: [
             DropdownButtonFormField<String>(
-              value: _supplier,
+              initialValue: _supplier,
               decoration: dec('Supplier'),
               items: [for (final s in suppliers) DropdownMenuItem(value: '${s['id']}', child: Text('${s['supplierName']}'))],
               onChanged: (v) => setState(() => _supplier = v),
@@ -181,13 +181,17 @@ class _NewPurchaseScreenState extends ConsumerState<NewPurchaseScreen> {
                       Expanded(child: Text('${_lines[i].product['name']}', style: const TextStyle(fontWeight: FontWeight.w700))),
                       IconButton(
                         icon: const Icon(Icons.close),
-                        onPressed: () => setState(() => _lines.removeAt(i)),
+                        onPressed: () {
+                          final l = _lines.removeAt(i);
+                          l.dispose();
+                          setState(() {});
+                        },
                       ),
                     ]),
                     Row(children: [
-                      Expanded(child: TextField(controller: _lines[i].qty, keyboardType: TextInputType.number, decoration: dec('Quantity'), onChanged: (_) => setState(() {}))),
+                      Expanded(child: TextField(controller: _lines[i].qty, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: dec('Quantity'), onChanged: (_) => setState(() {}))),
                       const SizedBox(width: 10),
-                      Expanded(child: TextField(controller: _lines[i].price, keyboardType: TextInputType.number, decoration: dec('Unit price'), onChanged: (_) => setState(() {}))),
+                      Expanded(child: TextField(controller: _lines[i].price, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: dec('Unit price'), onChanged: (_) => setState(() {}))),
                     ]),
                     const SizedBox(height: 6),
                     Text('Subtotal: ${money((double.tryParse(_lines[i].qty.text) ?? 0) * (double.tryParse(_lines[i].price.text) ?? 0))}', style: const TextStyle(color: Colors.grey)),

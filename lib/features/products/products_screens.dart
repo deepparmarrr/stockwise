@@ -264,10 +264,13 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
           gap(),
           TextFormField(controller: _sku, decoration: dec('SKU (unique)'), textCapitalization: TextCapitalization.characters, validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null),
           gap(),
-          DropdownButtonFormField<String>(
-            value: _cat,
+          DropdownButtonFormField<String?>(
+            initialValue: _cat,
             decoration: dec('Category'),
-            items: [for (final c in cats) DropdownMenuItem(value: '${c['id']}', child: Text('${c['name']}'))],
+            items: [
+              const DropdownMenuItem<String?>(value: null, child: Text('None (uncategorized)')),
+              for (final c in cats) DropdownMenuItem<String?>(value: '${c['id']}', child: Text('${c['name']}')),
+            ],
             onChanged: (v) => setState(() => _cat = v),
           ),
           if (cats.isEmpty) const Padding(padding: EdgeInsets.only(top: 4), child: Text('Tip: add categories from More → Categories.', style: TextStyle(color: Colors.grey, fontSize: 12))),
@@ -275,9 +278,9 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
           TextFormField(controller: _desc, decoration: dec('Description'), maxLines: 2),
           gap(),
           Row(children: [
-            Expanded(child: TextFormField(controller: _buy, keyboardType: TextInputType.number, decoration: dec('Purchase price'), validator: _num)),
+            Expanded(child: TextFormField(controller: _buy, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: dec('Purchase price'), validator: _num)),
             const SizedBox(width: 12),
-            Expanded(child: TextFormField(controller: _sell, keyboardType: TextInputType.number, decoration: dec('Selling price'), validator: _num)),
+            Expanded(child: TextFormField(controller: _sell, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: dec('Selling price'), validator: _num)),
           ]),
           gap(),
           Row(children: [
@@ -285,17 +288,17 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
               child: TextFormField(
                 controller: _stock,
                 enabled: !edit,
-                keyboardType: TextInputType.number,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 decoration: dec(edit ? 'Stock (use Stock tab)' : 'Opening stock'),
                 validator: _num,
               ),
             ),
             const SizedBox(width: 12),
-            Expanded(child: TextFormField(controller: _min, keyboardType: TextInputType.number, decoration: dec('Minimum stock'), validator: _num)),
+            Expanded(child: TextFormField(controller: _min, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: dec('Minimum stock'), validator: _num)),
           ]),
           gap(),
           DropdownButtonFormField<String>(
-            value: _unit,
+            initialValue: _unit,
             decoration: dec('Unit'),
             items: [for (final u in _units) DropdownMenuItem(value: u, child: Text(u))],
             onChanged: (v) => setState(() => _unit = v ?? 'pcs'),

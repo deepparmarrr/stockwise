@@ -144,7 +144,7 @@ class _AdjustSheetState extends ConsumerState<AdjustSheet> {
             onSelectionChanged: (s) => setState(() => _type = s.first),
           ),
           const SizedBox(height: 12),
-          TextField(controller: _qty, keyboardType: TextInputType.number, decoration: dec(_type == 'set' ? 'New counted quantity' : 'Quantity')),
+          TextField(controller: _qty, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: dec(_type == 'set' ? 'New counted quantity' : 'Quantity')),
           const SizedBox(height: 12),
           TextField(controller: _reason, decoration: dec('Reason (required)', hint: 'e.g. damaged, recount, returned')),
           const SizedBox(height: 16),

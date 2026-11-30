@@ -14,12 +14,13 @@ class DashboardScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final isAdmin = ref.watch(isAdminProvider);
     final name = '${ref.watch(profileProvider).value?['name'] ?? ''}';
+    final bizName = '${ref.watch(businessProvider).value?['name'] ?? ''}';
     final prodA = ref.watch(colProvider('products'));
     final products = (prodA.value ?? <M>[]).where(isActive).toList();
     final cats = (ref.watch(colProvider('categories')).value ?? <M>[]).where(isActive).length;
     final sups = (ref.watch(colProvider('suppliers')).value ?? <M>[]).where(isActive).length;
     final sales = ref.watch(colProvider('sales')).value ?? <M>[];
-    final purchases = ref.watch(colProvider('purchases')).value ?? <M>[];
+    final purchases = isAdmin ? (ref.watch(colProvider('purchases')).value ?? <M>[]) : <M>[];
     final items = ref.watch(colProvider('sale_items')).value ?? <M>[];
     final unread = (ref.watch(colProvider('notifications')).value ?? <M>[]).where((x) => x['isRead'] != true).length;
 
@@ -48,7 +49,8 @@ class DashboardScreen extends ConsumerWidget {
 
     final recent = <M>[
       for (final s in sales) <String, dynamic>{...s, 'kind': 'sale'},
-      for (final p in purchases) <String, dynamic>{...p, 'kind': 'purchase'},
+      if (isAdmin)
+        for (final p in purchases) <String, dynamic>{...p, 'kind': 'purchase'},
     ]..sort((a, b) => toDate(b['createdAt']).compareTo(toDate(a['createdAt'])));
 
     Widget quick(IconData icon, String label, VoidCallback onTap) => Expanded(
@@ -80,11 +82,11 @@ class DashboardScreen extends ConsumerWidget {
           ? const Loading()
           : ListView(padding: const EdgeInsets.all(16), children: [
               Text('Hello${name.isEmpty ? '' : ', $name'} 👋', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
-              const Text('Here is your business at a glance.', style: TextStyle(color: Colors.grey)),
+              Text(bizName.isNotEmpty ? bizName : 'Here is your business at a glance.', style: const TextStyle(color: Colors.grey)),
               const SizedBox(height: 10),
               Card(
                 child: Row(children: [
-                  quick(Icons.add_box_outlined, 'Add Product', () => context.push('/products/edit')),
+                  if (isAdmin) quick(Icons.add_box_outlined, 'Add Product', () => context.push('/products/edit')),
                   quick(Icons.point_of_sale, 'New Sale', () => context.push('/sales/new')),
                   if (isAdmin) quick(Icons.shopping_cart_checkout, 'New Purchase', () => context.push('/purchases/new')),
                   quick(Icons.warehouse_outlined, 'Manage Stock', () => context.push('/stock')),

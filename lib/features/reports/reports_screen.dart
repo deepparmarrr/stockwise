@@ -29,7 +29,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     bool inRange(M r) => !toDate(r['createdAt']).isBefore(from);
 
     final sales = (ref.watch(colProvider('sales')).value ?? <M>[]).where(inRange).toList();
-    final purchases = (ref.watch(colProvider('purchases')).value ?? <M>[]).where(inRange).toList();
+    final purchases = isAdmin ? ((ref.watch(colProvider('purchases')).value ?? <M>[]).where(inRange).toList()) : <M>[];
     final items = (ref.watch(colProvider('sale_items')).value ?? <M>[]).where(inRange).toList();
     final products = (ref.watch(colProvider('products')).value ?? <M>[]).where(isActive).toList();
 
