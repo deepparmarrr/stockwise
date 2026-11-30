@@ -12,7 +12,7 @@ StockWise is an enterprise-grade Android inventory and point-of-sale (POS) appli
 - **College / Institute:** **Ahmedabad Institute of Technology (AIT)**
 - **College Website:** [https://www.aitindia.in/](https://www.aitindia.in/)
 - **Course / Subject:** Database Management Systems (DBMS Lab Mini-Project)
-- **Official 10-Page Project Report:** [📄 View StockWise_Project_Report.pdf](docs/StockWise_Project_Report.pdf) | [📖 Read Online Report (Markdown)](docs/REPORT.md)
+- **Official Master Project Report (All-in-One):** [📄 **Download Complete Project Report (PDF)**](StockWise_Project_Report.pdf) | [📖 Read Online Report (Markdown)](docs/REPORT.md)
 
 ---
 
