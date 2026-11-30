@@ -1,7 +1,9 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/providers.dart';
 import '../../core/repo.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
@@ -70,7 +72,7 @@ class _LoginScreenState extends State<LoginScreen> {
     if (!_form.currentState!.validate()) return;
     setState(() => _busy = true);
     try {
-      await FirebaseAuth.instance.signInWithEmailAndPassword(email: _email.text.trim(), password: _pass.text);
+      await FirebaseAuth.instance.signInWithEmailAndPassword(email: _email.text.trim(), password: _pass.text).timeout(const Duration(seconds: 20));
     } catch (e) {
       if (mounted) toast(context, errText(e));
     } finally {
@@ -221,6 +223,83 @@ class _ForgotScreenState extends State<ForgotScreen> {
       const SizedBox(height: 16),
       FilledButton(onPressed: _busy ? null : _send, child: const Padding(padding: EdgeInsets.all(12), child: Text('Send reset link'))),
       TextButton(onPressed: () => context.pop(), child: const Text('Back to sign in')),
+    ]);
+  }
+}
+
+/// Shown when the user is signed in but has no (readable) profile in Firestore.
+class SetupScreen extends ConsumerStatefulWidget {
+  const SetupScreen({super.key});
+  @override
+  ConsumerState<SetupScreen> createState() => _SetupScreenState();
+}
+
+class _SetupScreenState extends ConsumerState<SetupScreen> {
+  final _form = GlobalKey<FormState>();
+  late final _name = TextEditingController(text: FirebaseAuth.instance.currentUser?.displayName ?? '');
+  final _biz = TextEditingController();
+  final _code = TextEditingController();
+  bool _join = false;
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    for (final c in [_name, _biz, _code]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _create() async {
+    if (!_form.currentState!.validate()) return;
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+    setState(() => _busy = true);
+    try {
+      await Repo.createProfile(user, name: _name.text.trim(), businessName: _biz.text.trim(), joinCode: _join ? _code.text : null)
+          .timeout(const Duration(seconds: 20));
+      ref.invalidate(profileProvider);
+    } catch (e) {
+      if (mounted) toast(context, errText(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final err = ref.watch(profileProvider).error;
+    return _AuthShell(title: 'Finish setting up', children: [
+      if (err != null)
+        Container(
+          margin: const EdgeInsets.only(bottom: 14),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: Colors.orange.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)),
+          child: Text('Could not load your profile: ${errText(err)}\nMake sure Firestore is created and the security rules are published in Firebase.'),
+        )
+      else
+        const Padding(padding: EdgeInsets.only(bottom: 14), child: Text('Your account has no business profile yet. Create one to continue.')),
+      Form(
+        key: _form,
+        child: Column(children: [
+          TextFormField(controller: _name, decoration: dec('Your name', icon: Icons.person_outline), validator: _req),
+          const SizedBox(height: 12),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Join an existing business as staff'),
+            value: _join,
+            onChanged: (v) => setState(() => _join = v),
+          ),
+          if (_join)
+            TextFormField(controller: _code, decoration: dec('Business code', icon: Icons.vpn_key_outlined), validator: _req)
+          else
+            TextFormField(controller: _biz, decoration: dec('Business name', icon: Icons.store_outlined), validator: _req),
+        ]),
+      ),
+      const SizedBox(height: 16),
+      FilledButton(onPressed: _busy ? null : _create, child: Padding(padding: const EdgeInsets.all(12), child: Text(_busy ? 'Creating…' : 'Continue'))),
+      TextButton(onPressed: () => ref.invalidate(profileProvider), child: const Text('Retry')),
+      TextButton(onPressed: () => FirebaseAuth.instance.signOut(), child: const Text('Sign out')),
     ]);
   }
 }

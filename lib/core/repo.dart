@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
@@ -16,6 +17,9 @@ class Repo {
   static FirebaseFirestore get db => FirebaseFirestore.instance;
 
   // ---------------------------------------------------------------- auth
+  /// True while sign-up is writing the profile, so the router does not show the setup screen.
+  static final registering = ValueNotifier<bool>(false);
+
   static Future<void> register({
     required String name,
     required String email,
@@ -23,35 +27,44 @@ class Repo {
     required String businessName,
     String? joinCode,
   }) async {
-    final cred = await FirebaseAuth.instance.createUserWithEmailAndPassword(email: email, password: password);
-    final uid = cred.user!.uid;
+    registering.value = true;
     try {
-      final now = Timestamp.now();
-      String bid;
-      String role;
-      if (joinCode != null && joinCode.trim().isNotEmpty) {
-        bid = joinCode.trim();
-        role = 'staff';
-      } else {
-        final b = db.collection('businesses').doc();
-        await b.set({'name': businessName, 'ownerUid': uid, 'createdAt': now});
-        bid = b.id;
-        role = 'admin';
+      final cred = await FirebaseAuth.instance.createUserWithEmailAndPassword(email: email, password: password);
+      try {
+        await createProfile(cred.user!, name: name, businessName: businessName, joinCode: joinCode);
+      } catch (e) {
+        await cred.user?.delete();
+        rethrow;
       }
-      await db.collection('users').doc(uid).set({
-        'name': name,
-        'email': email,
-        'role': role,
-        'businessId': bid,
-        'isActive': true,
-        'createdAt': now,
-        'updatedAt': now,
-      });
-      await cred.user?.updateDisplayName(name);
-    } catch (e) {
-      await cred.user?.delete();
-      rethrow;
+    } finally {
+      registering.value = false;
     }
+  }
+
+  /// Creates the Firestore profile (and business) for an already signed-in Auth user.
+  static Future<void> createProfile(User user, {required String name, required String businessName, String? joinCode}) async {
+    final now = Timestamp.now();
+    String bid;
+    String role;
+    if (joinCode != null && joinCode.trim().isNotEmpty) {
+      bid = joinCode.trim();
+      role = 'staff';
+    } else {
+      final b = db.collection('businesses').doc();
+      await b.set({'name': businessName, 'ownerUid': user.uid, 'createdAt': now});
+      bid = b.id;
+      role = 'admin';
+    }
+    await db.collection('users').doc(user.uid).set({
+      'name': name,
+      'email': user.email ?? '',
+      'role': role,
+      'businessId': bid,
+      'isActive': true,
+      'createdAt': now,
+      'updatedAt': now,
+    });
+    await user.updateDisplayName(name);
   }
 
   Future<bool> _confirm(Future<void> f) async {

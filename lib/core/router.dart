@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,6 +16,7 @@ import '../features/purchases/purchases_screens.dart';
 import '../features/reports/reports_screen.dart';
 import '../features/sales/sales_screens.dart';
 import 'providers.dart';
+import 'repo.dart';
 import 'utils.dart';
 
 const _authPaths = {'/login', '/register', '/forgot'};
@@ -22,7 +25,12 @@ final routerProvider = Provider<GoRouter>((ref) {
   final refresh = ValueNotifier<int>(0);
   ref.listen(authProvider, (_, __) => refresh.value++);
   ref.listen(profileProvider, (_, __) => refresh.value++);
-  ref.onDispose(refresh.dispose);
+  void bump() => refresh.value++;
+  Repo.registering.addListener(bump);
+  ref.onDispose(() {
+    Repo.registering.removeListener(bump);
+    refresh.dispose();
+  });
 
   return GoRouter(
     initialLocation: '/',
@@ -34,14 +42,17 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (auth.isLoading) return loc == '/splash' ? null : '/splash';
       if (auth.value == null) return _authPaths.contains(loc) ? null : '/login';
       final p = profile.value;
-      if (profile.isLoading || p == null || p['isActive'] == false) {
-        return loc == '/splash' ? null : '/splash';
+      if (p == null) {
+        if (profile.isLoading || Repo.registering.value) return loc == '/splash' ? null : '/splash';
+        return loc == '/setup' ? null : '/setup';
       }
-      if (_authPaths.contains(loc) || loc == '/splash') return '/';
+      if (p['isActive'] == false) return loc == '/splash' ? null : '/splash';
+      if (_authPaths.contains(loc) || loc == '/splash' || loc == '/setup') return '/';
       return null;
     },
     routes: [
       GoRoute(path: '/splash', builder: (c, s) => const SplashScreen()),
+      GoRoute(path: '/setup', builder: (c, s) => const SetupScreen()),
       GoRoute(path: '/login', builder: (c, s) => const LoginScreen()),
       GoRoute(path: '/register', builder: (c, s) => const RegisterScreen()),
       GoRoute(path: '/forgot', builder: (c, s) => const ForgotScreen()),
@@ -61,23 +72,60 @@ final routerProvider = Provider<GoRouter>((ref) {
   );
 });
 
-class SplashScreen extends ConsumerWidget {
+class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key});
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<SplashScreen> createState() => _SplashScreenState();
+}
+
+class _SplashScreenState extends ConsumerState<SplashScreen> {
+  bool _slow = false;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(const Duration(seconds: 8), () {
+      if (mounted) setState(() => _slow = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final p = ref.watch(profileProvider).value;
     final blocked = p != null && p['isActive'] == false;
     return Scaffold(
       body: Center(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.inventory_2_rounded, size: 64),
-          const SizedBox(height: 12),
-          const Text('StockWise', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 20),
-          if (blocked) const Text('Your account has been deactivated.') else const CircularProgressIndicator(),
-          const SizedBox(height: 20),
-          TextButton(onPressed: () => FirebaseAuth.instance.signOut(), child: const Text('Sign out')),
-        ]),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Icon(Icons.inventory_2_rounded, size: 64),
+            const SizedBox(height: 12),
+            const Text('StockWise', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 20),
+            if (blocked)
+              const Text('Your account has been deactivated.')
+            else ...[
+              const CircularProgressIndicator(),
+              if (_slow) ...[
+                const SizedBox(height: 16),
+                const Text(
+                  'Still connecting… Check your internet connection and that the Firestore database exists in your Firebase project.',
+                  textAlign: TextAlign.center,
+                ),
+                TextButton(onPressed: () => ref.invalidate(profileProvider), child: const Text('Retry')),
+              ],
+            ],
+            const SizedBox(height: 12),
+            TextButton(onPressed: () => FirebaseAuth.instance.signOut(), child: const Text('Sign out')),
+          ]),
+        ),
       ),
     );
   }
