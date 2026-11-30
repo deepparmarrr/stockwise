@@ -22,7 +22,8 @@
 | **Deep Parmar** | **260023146007** | Lead Developer & System Architect |
 
 **Repository:** [https://github.com/deepparmarrr/stockwise](https://github.com/deepparmarrr/stockwise)  
-**Download PDF Report (10 Pages):** [StockWise_Project_Report.pdf](./StockWise_Project_Report.pdf)
+**Download PDF Report (10 Pages):** [StockWise_Project_Report.pdf](./StockWise_Project_Report.pdf)  
+**Download Word Document (.docx):** [StockWise_Project_Report.docx](./StockWise_Project_Report.docx)
 
 ---
 
