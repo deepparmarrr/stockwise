@@ -2,7 +2,19 @@
 
 **Manage Stock. Grow Business.**
 
-StockWise is an Android inventory and stock-management app built with Flutter and Cloud Firestore. It was made as an advanced DBMS mini project and shows transactions, referential rules, indexing and role-based security on a real cloud database.
+StockWise is an enterprise-grade Android inventory and point-of-sale (POS) application built with Flutter and Cloud Firestore. It was developed as a comprehensive Database Management System (DBMS) laboratory project demonstrating ACID transactions, referential rules, immutable audit logging, composite indexing, and multi-tenant role-based security on a real-time cloud database.
+
+---
+
+### 🎓 Academic Submission Details
+- **Student Name:** **Deep Parmar**
+- **Enrollment Number:** **260023146007**
+- **College / Institute:** **Ahmedabad Institute of Technology (AIT)**
+- **College Website:** [https://www.aitindia.in/](https://www.aitindia.in/)
+- **Course / Subject:** Database Management Systems (DBMS Lab Mini-Project)
+- **Official 10-Page Project Report:** [📄 View StockWise_Project_Report.pdf](docs/StockWise_Project_Report.pdf) | [📖 Read Online Report (Markdown)](docs/REPORT.md)
+
+---
 
 ## Download
 
